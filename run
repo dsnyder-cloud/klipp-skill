@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+base="$(cd "$(dirname "$0")" && pwd -P)"
+if [ "$base" = "/Volumes/Storage/AI Projects/projects/klipp-skill" ]; then
+ python3 -B "$base/../../tools/storage/external_run.py" status >/dev/null
+fi
+export PYTHONDONTWRITEBYTECODE=1 TMPDIR="$base/.runtime/tmp" PATH="$base/.runtime/env/bin:$PATH"
+mkdir -p "$TMPDIR"
+exec python3 -B "$base/klipp/scripts/engine.py" "$@"

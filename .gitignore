@@ -1,0 +1,9 @@
+.runtime/
+.codex-storage/
+__pycache__/
+.DS_Store
+*.mp4
+*.mov
+*.klipp.json
+
+Exports/

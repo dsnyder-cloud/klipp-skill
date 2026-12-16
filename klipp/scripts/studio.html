@@ -1,0 +1,120 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Klipp Studio</title>
+<style>
+*{box-sizing:border-box}body{background:#101319;color:#f4f5f7;font:14px system-ui;margin:0}header,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer{padding:18px 4vw;border-bottom:1px solid #303743}footer{border:0;border-top:1px solid #303743}b.logo{font-size:25px;letter-spacing:-1px}b.logo:before{content:'◩';color:#a2f3c1;margin-right:10px}small,p,label{color:#a4acba}small{letter-spacing:1.6px}main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:32px;padding:24px 4vw}aside{border-radius:16px;background:#1b2029;padding:20px}button,select,input,textarea{border:1px solid #38404c;background:#252d38;color:inherit;padding:10px 12px;border-radius:9px;font:inherit;max-width:100%}button{cursor:pointer}button:hover{border-color:#a2f3c1}button.primary{background:#a2f3c1;color:#102519;font-weight:650}label{display:block;margin:14px 0 6px}select,input,textarea{width:100%;background:#12161d}h2{margin:0 0 12px;font-size:18px}#canvas{margin:16px auto;background:black;position:relative;isolation:isolate;border-radius:6px;overflow:hidden;max-width:100%;display:grid;place-items:center}#canvas div{position:absolute;outline:1px solid #a2f3c1;outline-offset:-1px;cursor:move;touch-action:none;background:black}#canvas img{width:100%;height:100%;pointer-events:none}#canvas span{position:absolute;top:5px;left:5px;padding:3px 7px;background:#101319bb;border-radius:4px}#canvas i{position:absolute;right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;background:#a2f3c1}.file{display:flex;gap:6px;align-items:center;margin:6px 0}.file div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}.file button{padding:4px 9px}#status{overflow-wrap:anywhere;color:#a2f3c1;margin:0 4vw 24px}#saved{width:200px;margin-left:auto}#name{width:220px}#sources{max-height:220px;overflow:auto}[hidden]{display:none!important}@media(max-width:780px){main{grid-template-columns:1fr}}
+</style>
+<header><b class="logo">Klipp</b><small>LOCAL STUDIO</small><select id="saved" aria-label="Saved projects"></select><button id="load">Open project</button><button id="quit">Quit</button></header>
+<main><section><div class="row"><button id="pick" class="primary">＋ Add media</button><button id="reset">Reset layout</button></div>
+<div id="canvas"></div><p id="hint"></p><h2>Sources</h2><div id="sources"></div></section>
+<aside><h2>Composition</h2>
+<label for="mode">Action</label><select id="mode"><option>Collage</option><option>Remove sections</option><option>Slideshow</option><option>Merge</option><option>Convert</option><option>Loop</option></select>
+<div id="collage"><label for="pins">Continuous panels before rotating reel</label><input type="number" id="pins" min="0" value="0"><p>Use 0 for one panel per file.</p></div>
+<div id="edit" hidden><label for="cuts">Remove ranges · one per line</label><textarea id="cuts" rows="4" placeholder="00:05 - 00:10"></textarea></div>
+<label for="size">Canvas</label><select id="size"><option>1920x1080</option><option>3840x2160</option><option>1280x720</option><option>1080x1920</option><option>1080x1080</option></select>
+<label for="fit">Framing</label><select id="fit"><option value="contain">Show everything</option><option value="cover">Fill frame</option></select>
+<label for="duration">Total seconds · blank for longest panel</label><input type="number" min="0.04" step="any" id="duration">
+<label for="seconds">Seconds per photo</label><input id="seconds" type="number" min="0.04" step="any" value="5">
+<label for="audio">Sound</label><select id="audio"></select>
+<label for="level">Loudness</label><select id="level"><option value="even">Same loudness for every clip</option><option value="off">As recorded</option></select>
+<label for="codec">MP4 encoding</label><select id="codec"><option value="hevc">HEVC</option><option value="h264">H.264</option></select>
+</aside></main>
+<footer><input id="name" aria-label="Name" value="My project"><button id="save">Save project</button><button id="preview">Preview first 10s</button><button class="primary" id="render">Export MP4</button></footer><div role="status" id="status"></div>
+<script>
+const el=id=>document.getElementById(id), val=id=>el(id).value, say=t=>el('status').textContent=t
+const fields=['mode','size','fit','duration','seconds','audio','level','codec','pins','cuts']
+let media=[],order=[],boxes=[],groups=[],audioChosen=false
+el('audio').onchange=()=>audioChosen=true
+async function api(op,data={}){
+ const r=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})})
+ const j=await r.json();if(j.error)throw Error(j.error);return j
+}
+function grid(i,n){
+ let cols=Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols),row=Math.floor(i/cols),k=Math.min(cols,n-row*cols)
+ return [(i%cols)/k,row/rows,1/k,1/rows]
+}
+function draw(){
+ const c=el('canvas'),mode=val('mode'),collage=mode==='Collage',pins=Number(val('pins'))
+ el('edit').hidden=mode!=='Remove sections';el('collage').hidden=!collage
+ groups=collage?order.map(i=>[i]):order.length?[order.slice()]:[]
+ if(collage&&pins>0&&pins<order.length)groups.splice(pins,Infinity,order.slice(pins))
+ let [w,h]=val('size').split('x').map(Number)
+ c.style.aspectRatio=w+'/'+h;c.style.width=Math.min(1200,490*w/h)+'px'
+ c.replaceChildren();el('sources').replaceChildren()
+ if(!groups.length)c.textContent='Add videos or photos to start'
+ el('hint').textContent=collage?'Drag panels to move them. Drag a green corner to resize. Preview to see motion.':'First frame of the sequence. Use Preview to check timing.'
+ if(boxes.length!==groups.length)boxes=groups.map((_,i)=>grid(i,groups.length))
+ const old=val('audio');el('audio').replaceChildren(new Option('Silent','0'))
+ groups.forEach((g,i)=>{
+  if(g.some(k=>media[k].audio))el('audio').add(new Option('Panel '+(i+1),i+1))
+  const d=document.createElement('div'),img=new Image(),tag=document.createElement('span'),handle=document.createElement('i')
+  img.src='thumb/'+g[0];img.style.objectFit=val('fit');tag.textContent=(i+1)+(g.length>1?' · '+g.length+' files':'')
+  d.append(img,tag);if(collage)d.append(handle);c.append(d)
+  function position(){['left','top','width','height'].forEach((key,j)=>d.style[key]=boxes[i][j]*100+'%')}
+  position()
+  if(collage)d.onpointerdown=e=>{
+   e.preventDefault();d.setPointerCapture(e.pointerId)
+   let [x,y,a,b]=boxes[i],resize=e.target===handle
+   d.onpointermove=f=>{
+    let u=(f.clientX-e.clientX)/c.clientWidth,v=(f.clientY-e.clientY)/c.clientHeight
+    boxes[i]=resize?[x,y,Math.min(1-x,Math.max(.02,a+u)),Math.min(1-y,Math.max(.02,b+v))]:[Math.max(0,Math.min(1-a,x+u)),Math.max(0,Math.min(1-b,y+v)),a,b]
+    position()
+   }
+   d.onlostpointercapture=()=>d.onpointermove=null
+  }
+ })
+ el('audio').value=audioChosen?old:'';if(el('audio').selectedIndex<0)el('audio').selectedIndex=el('audio').options.length>1?1:0
+ order.forEach((k,i)=>{
+  let d=document.createElement('div'),t=document.createElement('div');d.className='file'
+  t.textContent=(i+1)+'   '+media[k].file.split('/').pop()+' · '+(media[k].photo?'Photo':media[k].duration.toFixed(2)+'s');t.title=media[k].file;d.append(t)
+  for(let [label,delta] of [['↑',-1],['↓',1],['×',0]]){
+   let b=document.createElement('button');b.textContent=label;b.disabled=i+delta<0||i+delta>=order.length
+   b.onclick=()=>{order.splice(i,1);if(delta)order.splice(i+delta,0,k);draw()};d.append(b)
+  }
+  el('sources').append(d)
+ })
+}
+function project(){
+ const mode=val('mode')
+ if(['Remove sections','Loop','Convert'].includes(mode)&&order.length!==1)throw Error('Choose one file for this action')
+ if(mode==='Loop'&&!val('duration'))throw Error('Enter a total duration')
+ if(mode==='Collage'&&(!Number.isInteger(+val('pins'))||+val('pins')<0||(+val('pins')&&+val('pins')>=order.length)))throw Error('Leave at least one file for the reel')
+ const panels=groups.map((g,i)=>({rect:boxes[i],clips:g.map(k=>{
+  const {file,photo}=media[k]
+  if(mode==='Remove sections'){
+   if(!val('cuts').trim())throw Error('Enter ranges to remove')
+   return {file,remove:val('cuts').trim().split(/\n/).map(s=>s.split('-').map(t=>t.trim()))}
+  }
+  return photo?{file,seconds:+val('seconds')}:file
+ })}))
+ let p={version:1,panels,size:val('size').split('x').map(Number),fit:val('fit'),audio:+val('audio'),normalize:val('level')!=='off',codec:val('codec')}
+ if(val('duration'))p.duration=+val('duration')
+ return p
+}
+async function refresh(op='list'){
+ let j=await api(op)
+ for(let i=media.length;i<j.media.length;i++)order.push(i)
+ media=j.media;el('saved').replaceChildren(...j.saved.map(s=>new Option(s,s)))
+ if(!j.saved.length)el('saved').add(new Option('No saved projects',''))
+ draw()
+}
+async function act(op){
+ say('Working…')
+ try{
+ if(op==='quit'){await api(op);say('Studio closed. You can close this tab.');return}
+ if(op==='pick'){await refresh(op);say('');return}
+ if(op==='load'){
+  const name=val('saved'),s=await api(op,{name});await refresh()
+  const m=s.settings;order=m.order.map(k=>media.findIndex(item=>item.file===s.files[k]));boxes=m.boxes
+  for(const key of fields)el(key).value=m[key]??el(key).options?.[0]?.value??''
+  audioChosen=true;draw();el('audio').value=m.audio;el('name').value=name+' copy';say('Project loaded');return
+ }
+ const settings={order,boxes,...Object.fromEntries(fields.map(k=>[k,val(k)]))}
+ let j=await api(op,{name:val('name'),settings,project:project()})
+ say(op==='preview'?'Preview ready. It will be removed when you quit Studio.':'Saved '+j.file)
+ if(op==='save')await refresh()
+ }catch(e){say(e.message)}
+}
+for(const id of ['pick','load','save','render','preview','quit'])el(id).onclick=()=>act(id)
+for(const id of ['mode','pins','fit','size'])el(id).onchange=()=>{if(id==='mode')boxes=[];draw()}
+el('reset').onclick=()=>{boxes=[];draw()}
+refresh().catch(e=>say(e.message))
+</script></html>
