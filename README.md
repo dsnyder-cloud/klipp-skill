@@ -83,4 +83,7 @@ tell it: "Read and follow the instructions in `<the klipp-skill folder>/klipp/SK
 - `codex-stub.md` and `AGENTS.md` are the maintainer's own setup notes; `install.sh` writes
   your skill files.
 
+## Credits and licence
+
 The engine is a new implementation inspired by the Klipp app for Mac; the app isn't needed.
+MIT licence, see `LICENSE`.
